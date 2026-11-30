@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: example-vesper-hollow
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/cli
+          ref: main
+          path: cli
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/audio
+          ref: main
+          path: audio
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/engine
+          ref: main
+          path: engine
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/storage
+          ref: main
+          path: storage
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: 1.19.1
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libegl-dev libfribidi-dev libgl-dev libgl1-mesa-dri libglfw3-dev libtree-sitter-dev libunibreak-dev xvfb
+
+      - name: Configure access to private garnet-engine shards
+        env:
+          GARNET_SHARDS_TOKEN: ${{ secrets.GARNET_SHARDS_TOKEN }}
+        run: |
+          if [ -n "${GARNET_SHARDS_TOKEN:-}" ]; then
+            git config --global url."https://x-access-token:${GARNET_SHARDS_TOKEN}@github.com/garnet-engine/".insteadOf "https://github.com/garnet-engine/"
+          fi
+
+      - name: Build garnet CLI
+        run: |
+          mkdir -p .garnet/bin
+          crystal build cli/src/main.cr -o .garnet/bin/garnet
+
+      - name: Run example specs
+        working-directory: example-vesper-hollow
+        run: xvfb-run -a ../.garnet/bin/garnet test --target desktop-gl
