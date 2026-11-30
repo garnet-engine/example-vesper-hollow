@@ -1,0 +1,12 @@
+/build/
+
+/.garnet/
+/lib/
+/bin/
+/.shards/
+/.crystal/
+/build-web/
+*.app/
+*.dwarf
+*.dSYM/
+**/.DS_Store

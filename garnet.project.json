@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "The Final Toll",
+  "app_id": "org.garnetengine.vesperhollow",
+  "version": "0.1.0",
+  "executable": "TheFinalToll",
+  "entry": "main.cr",
+  "dependencies": [
+    "garnet-engine",
+    "garnet-audio",
+    "garnet-storage"
+  ],
+  "assets": {"roots": ["assets"], "embedded": true},
+  "scenes": {"paths": [], "start": null},
+  "specs": ["*_spec.cr"],
+  "targets": {
+    "desktop-gl": {"platform": "desktop", "backend": "gl"},
+    "desktop-metal": {
+      "platform": "desktop",
+      "backend": "metal",
+      "dependencies": ["garnet-renderer-metal", "appkit"],
+      "flags": ["-Dgarnet_metal"]
+    }
+  },
+  "default_target": "desktop-gl"
+}
