@@ -86,6 +86,26 @@ Wolves pause before committing to a lunge, so a sidestep can make them miss. Can
 
 The expedition starts with nine monsters and adds four for each extra player. Reinforcement waves arrive every five seconds, with one monster per standing hunter when there is room to spawn safely. After about eight seconds spent in the same small area, they start spawning closer. After about eighteen seconds they can come in closer still. Moving away relieves the pressure, and previously occupied spots cool off over time. The first reinforcements can arrive within a second of the boss waking, then arrive at increasingly short intervals, from three seconds down to 1.8 seconds, until the fight ends. Ringing a bell can draw part of the wave away from the party. Shots and projectiles collide with the individual solid pieces of scenery, leaving openings between them clear.
 
+## Build on Windows
+
+Set up the Windows toolchain from the workspace's
+[getting-started guide](../docs/getting-started.md#windows): MSVC, Crystal,
+GNU make, GLFW 3.4 and vcpkg's `harfbuzz[core]`, `fribidi` and
+`libunibreak`. Then, from a Developer Command Prompt with `scripts` on
+`PATH`:
+
+```bat
+cd example-vesper-hollow
+garnet build --target desktop-gl
+.garnet\build\desktop-gl-debug\TheFinalToll.exe
+```
+
+The `desktop-vulkan` target builds the same game on the Vulkan renderer.
+
+`garnet build` copies the GLFW, Boehm GC and vcpkg DLLs beside the
+executable. Gamepads are read through GLFW on Windows. CI builds both
+targets on windows-latest and renders frames on Mesa llvmpipe and lavapipe.
+
 ## Reproduce a run
 
 Use Custom Seed from the title to replay a recorded seed in any mode. Set `VESPER_SEED=701` when launching the executable to give the first Play run a fixed map for scripted checks.

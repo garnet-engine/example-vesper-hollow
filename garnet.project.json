@@ -15,6 +15,7 @@
   "specs": ["*_spec.cr"],
   "targets": {
     "desktop-gl": {"platform": "desktop", "backend": "gl"},
+    "desktop-vulkan": {"platform": "desktop", "backend": "vulkan", "dependencies": ["garnet-platform-glfw-vulkan"]},
     "desktop-metal": {
       "platform": "desktop",
       "backend": "metal",
