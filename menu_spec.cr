@@ -113,33 +113,36 @@ end
 
 describe Hollow::Settings do
   it "preserves graphics and sound selections across a reload" do
-    File.tempfile("vesper-settings") do |file|
-      settings = Hollow::Settings.new
-      settings.adjust(:filter, 1)
-      settings.adjust(:music, -1)
-      settings.adjust(:sensitivity, 1)
-      settings.adjust(:invert_y, 1)
-      settings.adjust(:shake, -1)
-      settings.adjust(:fullscreen, 1)
-      settings.resolution = {1280, 720}
-      settings.save(file.path)
-      loaded = Hollow::Settings.load(file.path)
-      loaded.smooth.should be_true
-      loaded.music.should eq(90)
-      loaded.resolution.should eq({1280, 720})
-      loaded.fullscreen.should be_true
-      loaded.sensitivity.should eq(110)
-      loaded.invert_y.should be_true
-      loaded.shake.should be_false
-      File.write(file.path, %({"brightness": 120, "music": 60}))
-      legacy = Hollow::Settings.load(file.path)
-      legacy.brightness.should eq(120)
-      legacy.music.should eq(60)
-      legacy.resolution.should eq({960, 540})
-      legacy.fullscreen.should be_false
-      File.write(file.path, "bad json")
-      Hollow::Settings.load(file.path).music.should eq(100)
-    end
+    # A path, not an open File.tempfile: Windows refuses to rename the
+    # atomic save over a file that is still open.
+    path = File.tempname("vesper-settings")
+    settings = Hollow::Settings.new
+    settings.adjust(:filter, 1)
+    settings.adjust(:music, -1)
+    settings.adjust(:sensitivity, 1)
+    settings.adjust(:invert_y, 1)
+    settings.adjust(:shake, -1)
+    settings.adjust(:fullscreen, 1)
+    settings.resolution = {1280, 720}
+    settings.save(path)
+    loaded = Hollow::Settings.load(path)
+    loaded.smooth.should be_true
+    loaded.music.should eq(90)
+    loaded.resolution.should eq({1280, 720})
+    loaded.fullscreen.should be_true
+    loaded.sensitivity.should eq(110)
+    loaded.invert_y.should be_true
+    loaded.shake.should be_false
+    File.write(path, %({"brightness": 120, "music": 60}))
+    legacy = Hollow::Settings.load(path)
+    legacy.brightness.should eq(120)
+    legacy.music.should eq(60)
+    legacy.resolution.should eq({960, 540})
+    legacy.fullscreen.should be_false
+    File.write(path, "bad json")
+    Hollow::Settings.load(path).music.should eq(100)
+  ensure
+    File.delete?(path) if path
   end
 end
 
