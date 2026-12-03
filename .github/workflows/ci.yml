@@ -71,3 +71,203 @@ jobs:
       - name: Run example specs
         working-directory: example-vesper-hollow
         run: xvfb-run -a ../.garnet/bin/garnet test --target desktop-gl
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GLFW_VERSION: "3.4"
+      MESA_VERSION: "26.3.1"
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: example-vesper-hollow
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/cli
+          ref: main
+          path: cli
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/audio
+          ref: main
+          path: audio
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/engine
+          ref: main
+          path: engine
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/platform-glfw
+          ref: main
+          path: platform-glfw
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      # desktop-vulkan's extra dependency.
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/platform-glfw-vulkan
+          ref: main
+          path: platform-glfw-vulkan
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/renderer-gl
+          ref: main
+          path: renderer-gl
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          repository: garnet-engine/storage
+          ref: main
+          path: storage
+          token: ${{ secrets.GARNET_SHARDS_TOKEN || github.token }}
+
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: 1.19.1
+
+      # MSVC, CMake and GNU make build the natives (`cmake -P` ones with
+      # Visual Studio's CMake, make-based ones with cl).
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install GNU make
+        run: choco install make --no-progress -y
+
+      - uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-x64-windows-harfbuzz-core-fribidi-libunibreak-${{ github.run_id }}
+          restore-keys: vcpkg-x64-windows-harfbuzz-core-fribidi-libunibreak-
+
+      - name: Install harfbuzz, fribidi, libunibreak with vcpkg
+        run: |
+          mkdir -p vcpkg-cache
+          vcpkg_root="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")"
+          "$vcpkg_root/vcpkg" install "harfbuzz[core]" fribidi libunibreak --triplet x64-windows
+          installed="$vcpkg_root/installed/x64-windows"
+          echo "VCPKG_LIB=$(cygpath -w "$installed/lib")" >> "$GITHUB_ENV"
+          cygpath -w "$installed/bin" >> "$GITHUB_PATH"
+
+      # VULKAN_SDK points vulkan.cr at vulkan-1.lib; the runtime provides
+      # the loader, vulkan-1.dll.
+      - name: Install the Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.321.1
+          install_runtime: true
+          cache: true
+          stripdown: true
+
+      - name: Add the Vulkan loader to PATH
+        run: |
+          sdk="$(cygpath -u "$VULKAN_SDK")"
+          loader="$(find "$sdk" "$(dirname "$sdk")" -iname vulkan-1.dll -path '*64*' 2>/dev/null | head -n 1)"
+          test -n "$loader" || loader="$(find "$sdk" "$(dirname "$sdk")" -iname vulkan-1.dll 2>/dev/null | head -n 1)"
+          test -n "$loader"
+          cygpath -w "$(dirname "$loader")" >> "$GITHUB_PATH"
+
+      - name: Install GLFW
+        run: |
+          curl -fsSL -o glfw.zip "https://github.com/glfw/glfw/releases/download/${GLFW_VERSION}/glfw-${GLFW_VERSION}.bin.WIN64.zip"
+          unzip -q glfw.zip -d "$RUNNER_TEMP"
+          glfw_lib="$RUNNER_TEMP/glfw-${GLFW_VERSION}.bin.WIN64/lib-vc2022"
+          echo "CRYSTAL_LIBRARY_PATH=$(crystal env CRYSTAL_LIBRARY_PATH);$VCPKG_LIB;$(cygpath -w "$glfw_lib")" >> "$GITHUB_ENV"
+
+      # The runners have no GPU. Mesa's llvmpipe opengl32.dll, placed beside
+      # the executable, provides software OpenGL; lavapipe is a software
+      # Vulkan driver, registered with the loader in the registry because
+      # elevated processes ignore VK_DRIVER_FILES.
+      - name: Install Mesa llvmpipe and lavapipe
+        run: |
+          curl -fsSL -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/${MESA_VERSION}/mesa3d-${MESA_VERSION}-release-msvc.7z"
+          7z x -y -o"$RUNNER_TEMP/mesa" mesa.7z > /dev/null
+          icd="$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")"
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$icd" /t REG_DWORD /d 0 /f
+
+      - name: Configure access to private garnet-engine shards
+        env:
+          GARNET_SHARDS_TOKEN: ${{ secrets.GARNET_SHARDS_TOKEN }}
+        run: |
+          if [ -n "${GARNET_SHARDS_TOKEN:-}" ]; then
+            git config --global url."https://x-access-token:${GARNET_SHARDS_TOKEN}@github.com/garnet-engine/".insteadOf "https://github.com/garnet-engine/"
+          fi
+
+      - name: Build garnet CLI
+        run: |
+          mkdir -p .garnet/bin
+          crystal build cli/src/main.cr -o .garnet/bin/garnet.exe
+
+      - name: Check the Windows toolchain
+        working-directory: example-vesper-hollow
+        run: ../.garnet/bin/garnet.exe doctor
+
+      - name: Run example specs
+        working-directory: example-vesper-hollow
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: ../.garnet/bin/garnet.exe test --target desktop-gl
+
+      # A native build that fails for a shard the entry does not reach only
+      # warns; fail instead, so every native the game pulls in must build.
+      - name: Build TheFinalToll.exe
+        working-directory: example-vesper-hollow
+        run: |
+          ../.garnet/bin/garnet.exe build --target desktop-gl 2>&1 | tee build-gl.log
+          ! grep -E "^garnet: warning: Native build" build-gl.log
+          out=.garnet/build/desktop-gl-debug
+          ls -l "$out"
+          for file in TheFinalToll.exe glfw3.dll gc.dll; do test -s "$out/$file"; done
+
+      - name: Run TheFinalToll.exe on Mesa llvmpipe
+        working-directory: example-vesper-hollow
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          GARNET_CAPTURE_FRAMES: "90"
+          GARNET_CAPTURE_DIR: shots
+        run: |
+          out=.garnet/build/desktop-gl-debug
+          cp "$RUNNER_TEMP"/mesa/x64/*.dll "$out/"
+          timeout 600 "$out/TheFinalToll.exe"
+          test -s shots/frame-00090.png
+
+      - name: Build the Vulkan TheFinalToll.exe
+        working-directory: example-vesper-hollow
+        run: |
+          ../.garnet/bin/garnet.exe build --target desktop-vulkan 2>&1 | tee build-vulkan.log
+          ! grep -E "^garnet: warning: Native build" build-vulkan.log
+          out=.garnet/build/desktop-vulkan-debug
+          ls -l "$out"
+          for file in TheFinalToll.exe glfw3.dll gc.dll; do test -s "$out/$file"; done
+
+      - name: Run the Vulkan TheFinalToll.exe on Mesa lavapipe
+        working-directory: example-vesper-hollow
+        env:
+          GARNET_CAPTURE_FRAMES: "90"
+          GARNET_CAPTURE_DIR: shots-vulkan
+        run: |
+          timeout 600 .garnet/build/desktop-vulkan-debug/TheFinalToll.exe
+          test -s shots-vulkan/frame-00090.png
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vesper-hollow-windows
+          path: |
+            example-vesper-hollow/*.log
+            example-vesper-hollow/shots/*.png
+            example-vesper-hollow/shots-vulkan/*.png
